@@ -89,6 +89,42 @@ const HARNESS = `
         });
         var nodes = host.querySelectorAll('*').length;
         lines.push((nodes > 3 ? 'PASS' : 'FAIL') + ' mount:' + tool.id + ' (' + nodes + ' nodes)');
+        var output = function () { return host.querySelector('.out').textContent; };
+        function change(control, value) {
+          control.value = value;
+          control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+        }
+        var checks = {
+          jsonl: function () {
+            host.querySelector('.card-actions button, .card-head button').click();
+            return JSON.parse(output()).length === 2;
+          },
+          pointer: function () {
+            host.querySelector('.chip').click();
+            return JSON.parse(output()).name === 'Mira';
+          },
+          mdtable: function () {
+            change(host.querySelectorAll('select')[1], 'right');
+            return output().includes('---:') && host.querySelectorAll('tr').length === 3;
+          },
+          unicode: function () {
+            change(host.querySelector('select'), 'NFC');
+            return output().includes('Café') && host.textContent.includes('U+1F337') && host.textContent.includes('ZWSP');
+          },
+          gradient: function () {
+            change(host.querySelector('select'), 'conic');
+            return output().includes('conic-gradient(') && !!host.querySelector('[style*="conic-gradient"]');
+          },
+          shadow: function () {
+            host.querySelector('[type=checkbox]').click();
+            return output().includes('inset') && !!host.querySelector('[style*="box-shadow"]');
+          },
+          aspect: function () {
+            host.querySelector('.chip:nth-child(2)').click();
+            return output() === 'aspect-ratio: 9 / 16;';
+          }
+        };
+        if (checks[tool.id]) lines.push((checks[tool.id]() ? 'PASS' : 'FAIL') + ' interaction:' + tool.id);
       } catch (err) {
         lines.push('FAIL mount:' + tool.id + ' -- ' + (err && err.message) + ' @ ' + firstFrame(err));
       }
@@ -190,7 +226,8 @@ const dom = await new Promise((resolve, reject) => {
     else resolve(out);
   });
 
-  setTimeout(() => { child.kill(); reject(new Error('Browser timed out')); }, 90000);
+  const timeout = setTimeout(() => { child.kill(); reject(new Error('Browser timed out')); }, 90000);
+  child.once('close', () => clearTimeout(timeout));
 });
 
 const keepPage = process.argv.includes('--keep');

@@ -55,8 +55,8 @@
       }
 
       function csvToJson(text) {
-        var delim = delimiter.value === 'auto' ? detectDelimiter(text) : delimiter.value;
-        var rows = parseCsv(text, delim);
+        var delim = delimiter.value === 'auto' ? DevBox.convert.detectDelimiter(text) : delimiter.value;
+        var rows = DevBox.convert.parseCsv(text, delim);
         if (!rows.length) { out.set('[]'); ui.clear(preview); return; }
 
         var header, records;
@@ -148,47 +148,6 @@
   });
 
   /* ---------------------------------------------------------- parsing */
-
-  /** RFC 4180 parser: honours quoted fields, doubled quotes and embedded newlines. */
-  function parseCsv(text, delim) {
-    var rows = [], row = [], field = '', quoted = false, started = false, i = 0;
-
-    while (i < text.length) {
-      var c = text[i];
-
-      if (quoted) {
-        if (c === '"') {
-          if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
-          quoted = false; i++; continue;
-        }
-        field += c; i++;
-        continue;
-      }
-
-      if (c === '"' && !started) { quoted = true; started = true; i++; continue; }
-      if (c === delim) { row.push(field); field = ''; started = false; i++; continue; }
-      if (c === '\r') { i++; continue; }
-      if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; started = false; i++; continue; }
-      field += c; started = true; i++;
-    }
-
-    if (field !== '' || row.length || started) { row.push(field); rows.push(row); }
-    return rows.filter(function (r) { return r.length > 1 || (r[0] || '').trim() !== ''; });
-  }
-
-  function detectDelimiter(text) {
-    var firstLine = text.split(/\r?\n/)[0] || '';
-    var best = ',', bestCount = 0;
-    [',', ';', '\t', '|'].forEach(function (d) {
-      var count = 0, quoted = false;
-      for (var i = 0; i < firstLine.length; i++) {
-        if (firstLine[i] === '"') quoted = !quoted;
-        else if (firstLine[i] === d && !quoted) count++;
-      }
-      if (count > bestCount) { bestCount = count; best = d; }
-    });
-    return best;
-  }
 
   /** Numbers and booleans become real JSON values; everything else stays a string. */
   function coerce(value) {

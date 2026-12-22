@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   Shashka — offline developer toolbox
-  version 1.0.0 · built 2026-08-12
+  version 1.1.0
 
   This file is entirely self-contained. It makes no network requests,
   loads no fonts or scripts from anywhere, and stores nothing outside
@@ -15,21 +15,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Shashka — Offline Developer Toolbox</title>
-<meta name="description" content="23 developer tools in a single HTML file. Works offline, no install, no tracking, nothing leaves your browser.">
+<meta name="description" content="30 developer tools in a single HTML file. Works offline, no install, no tracking, nothing leaves your browser.">
 <meta name="theme-color" content="#0b0f17">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpath d='M9 22l6-12M17 22l6-12M8 16h16' stroke='%2360d0ff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 
 <!-- Link previews. Absolute URLs, because scrapers do not resolve relative ones. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shashka">
-<meta property="og:title" content="Shashka — 23 developer tools in a single HTML file">
+<meta property="og:title" content="Shashka — 30 developer tools in a single HTML file">
 <meta property="og:description" content="Format JSON, decode a JWT, hash a file, build a QR code, test a regex. Everything runs inside the page — no server, no account, no telemetry.">
 <meta property="og:url" content="https://nasafuriy.github.io/offline-devtools/">
 <meta property="og:image" content="https://nasafuriy.github.io/offline-devtools/docs/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Shashka — 23 developer tools in a single HTML file">
+<meta name="twitter:title" content="Shashka — 30 developer tools in a single HTML file">
 <meta name="twitter:description" content="Works offline, no install, no tracking, nothing leaves your browser.">
 <meta name="twitter:image" content="https://nasafuriy.github.io/offline-devtools/docs/social-preview.png">
 
@@ -1016,6 +1016,140 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
     utf8Bytes: utf8Bytes, bytesToUtf8: bytesToUtf8, toHex: toHex, fromHex: fromHex,
     b64Encode: b64Encode, b64Decode: b64Decode, b64UrlToB64: b64UrlToB64, b64ToB64Url: b64ToB64Url,
     storage: storage
+  };
+})();
+
+/* ===== src/lib/converters.js ===== */
+/* Pure converters shared by the tools and the Node test suite. */
+(function () {
+  'use strict';
+  var DevBox = window.DevBox = window.DevBox || {};
+
+  // Validate with JSON.parse, but keep the original number tokens, including large IDs.
+  function jsonLines(text, toLines) {
+    if (!toLines) {
+      var values = [];
+      text.split(/\r?\n/).forEach(function (line, i) {
+        if (!line.trim()) return;
+        try { JSON.parse(line); }
+        catch (err) { throw new Error('Line ' + (i + 1) + ' — ' + err.message); }
+        values.push(line.trim());
+      });
+      return { count: values.length, text: values.length ? '[\n  ' + values.join(',\n  ') + '\n]' : '[]' };
+    }
+    if (!Array.isArray(JSON.parse(text))) throw new Error('Expected a JSON array at the top level.');
+    var depth = 0, quoted = false, result = '', count = 0;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (quoted) {
+        result += c;
+        if (c === '\\') result += text[++i];
+        else if (c === '"') quoted = false;
+        continue;
+      }
+      if (/\s/.test(c)) continue;
+      if (c === '[' || c === '{') { if (++depth === 1) continue; }
+      if (c === ']' || c === '}') { if (--depth === 0) break; }
+      if (depth === 1 && c === ',') { result += '\n'; count++; continue; }
+      if (c === '"') quoted = true;
+      result += c;
+    }
+    return { count: result ? count + 1 : 0, text: result };
+  }
+
+  function childPath(path, key) {
+    return path + '/' + key.replace(/~/g, '~0').replace(/\//g, '~1');
+  }
+
+  function pointer(value, path) {
+    if (path === '') return value;
+    if (path[0] !== '/') throw new Error('Start with / or leave the path empty to select the root.');
+    return path.slice(1).split('/').reduce(function (node, token) {
+      if (/~(?![01])/.test(token)) throw new Error('Use ~0 for a tilde and ~1 for a slash.');
+      var key = token.replace(/~1/g, '/').replace(/~0/g, '~');
+      if (Array.isArray(node) && !/^(0|[1-9]\d*)$/.test(key)) throw new Error('Expected a zero-based array index.');
+      if (node === null || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, key)) {
+        throw new Error('No entry for ' + JSON.stringify(key) + '.');
+      }
+      return node[key];
+    }, value);
+  }
+
+  function markdownTable(rows, align, header) {
+    if (!rows.length) return '';
+    var width = rows.reduce(function (max, row) { return Math.max(max, row.length); }, 0);
+    if (width * rows.length > 100000) throw new Error('Reduce the table to 100,000 cells or fewer.');
+    function line(row) {
+      var cells = [];
+      for (var i = 0; i < width; i++) {
+        cells.push((row[i] || '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|')
+          .replace(/</g, '&lt;').replace(/\r\n?|\n/g, '<br>'));
+      }
+      return '| ' + cells.join(' | ') + ' |';
+    }
+    var data = rows.map(line);
+    if (!header) data.unshift(line(Array.from({ length: width }, function (_, i) { return 'Column ' + (i + 1); })));
+    var rule = { left: ':---', right: '---:', center: ':---:' }[align] || '---';
+    data.splice(1, 0, line(Array(width).fill(rule)));
+    return data.join('\n');
+  }
+
+  function dimensions(w, h, size, byHeight) {
+    if (![w, h, size].every(function (n) { return Number.isInteger(n) && n >= 1 && n <= 1000000; })) {
+      throw new Error('Enter whole pixel values from 1 to 1,000,000.');
+    }
+    var a = w, b = h;
+    while (b) { var rem = a % b; a = b; b = rem; }
+    return { x: w / a, y: h / a,
+      width: byHeight ? Math.max(1, Math.round(size * w / h)) : size,
+      height: byHeight ? size : Math.max(1, Math.round(size * h / w)) };
+  }
+
+  /** RFC 4180 parser: honours quoted fields, doubled quotes and embedded newlines. */
+  function parseCsv(text, delim) {
+    var rows = [], row = [], field = '', quoted = false, started = false, i = 0;
+
+    while (i < text.length) {
+      var c = text[i];
+
+      if (quoted) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
+          quoted = false; i++; continue;
+        }
+        field += c; i++;
+        continue;
+      }
+
+      if (c === '"' && !started) { quoted = true; started = true; i++; continue; }
+      if (c === delim) { row.push(field); field = ''; started = false; i++; continue; }
+      if (c === '\r') { i++; continue; }
+      if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; started = false; i++; continue; }
+      field += c; started = true; i++;
+    }
+
+    if (field !== '' || row.length || started) { row.push(field); rows.push(row); }
+    return rows.filter(function (r) { return r.length > 1 || (r[0] || '').trim() !== ''; });
+  }
+
+  function detectDelimiter(text) {
+    var firstLine = text.split(/\r?\n/)[0] || '';
+    var best = ',', bestCount = 0;
+    [',', ';', '\t', '|'].forEach(function (d) {
+      var count = 0, quoted = false;
+      for (var i = 0; i < firstLine.length; i++) {
+        if (firstLine[i] === '"') quoted = !quoted;
+        else if (firstLine[i] === d && !quoted) count++;
+      }
+      if (count > bestCount) { bestCount = count; best = d; }
+    });
+    return best;
+  }
+
+  DevBox.convert = {
+    parseCsv: parseCsv, detectDelimiter: detectDelimiter,
+    jsonLines: jsonLines, childPath: childPath, pointer: pointer,
+    markdownTable: markdownTable, dimensions: dimensions
   };
 })();
 
@@ -2498,6 +2632,117 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
   }
 })();
 
+/* ===== src/tools/pointer.js ===== */
+/* Explore a JSON document and extract a value by its JSON Pointer. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h, convert = DevBox.convert;
+
+  DevBox.register({
+    id: 'pointer', icon: '/{}', category: 'data',
+    keywords: 'json pointer rfc 6901 tree query path navigate extract',
+    name: { en: 'JSON Pointer', uz: 'JSON yoʻl tanlagichi', ru: 'Указатель JSON' },
+    desc: {
+      en: 'Explore a JSON document and extract a value by its JSON Pointer.',
+      uz: 'JSON ichidan yoʻl orqali kerakli qiymatni toping.',
+      ru: 'Исследуйте JSON и извлекайте значения по пути JSON Pointer.'
+    },
+
+    mount: function (root, ctx) {
+      var data = ui.textarea({ value: ctx.store.get('data', '{\n  "users": [\n    {"name": "Mira", "active": true},\n    {"name": "Sam", "active": false}\n  ]\n}'), short: true });
+      var path = ui.input({ value: ctx.store.get('path', '/users'), placeholder: '/users/0/name' });
+      var children = h('div.row.mt12'), status = h('div.note.mt8', { role: 'status' });
+      var out = ui.output({ title: 'Selected value', download: 'selection.json' });
+      function go(p) { path.value = p; run(); }
+      function run() {
+        ui.clear(children);
+        ctx.store.set('path', path.value.slice(0, 4096));
+        if (data.value.length <= 100000) ctx.store.set('data', data.value);
+        else ctx.store.del('data');
+        try {
+          var node = convert.pointer(JSON.parse(data.value), path.value);
+          var keys = node && typeof node === 'object' ? Object.keys(node) : [];
+          out.set(JSON.stringify(node, null, 2));
+          status.className = 'note mt8';
+          status.textContent = (node === null ? 'null' : Array.isArray(node) ? 'array' : typeof node) +
+            (keys.length ? ' · ' + keys.length + ' entries' : '') + (keys.length > 60 ? ' · first 60 shown' : '');
+          keys.slice(0, 60).forEach(function (key) {
+            var next = convert.childPath(path.value, key);
+            var chip = ui.chip(JSON.stringify(key), function () { go(next); });
+            chip.title = next;
+            children.appendChild(chip);
+          });
+        } catch (err) {
+          status.className = 'note err mt8';
+          status.textContent = err.message;
+          out.set('');
+        }
+      }
+      var card = ui.card('JSON Pointer', path, status, children);
+      card.actions.append(ui.btn('Root', function () { go(''); }, 'sm'),
+        ui.btn('Parent', function () { go(path.value.substring(0, path.value.lastIndexOf('/'))); }, 'sm'));
+      root.append(ui.card('JSON document', data), card, out,
+        h('div.note', 'Choose a key to go deeper. Escape / as ~1 and ~ as ~0. Numbers use JavaScript precision.'));
+      [data, path].forEach(function (el) { el.addEventListener('input', ui.debounce(run, 180)); });
+      run();
+    }
+  });
+})();
+
+/* ===== src/tools/jsonl.js ===== */
+/* Convert JSON arrays to JSON Lines and back, preserving large numeric IDs. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h, convert = DevBox.convert;
+
+  DevBox.register({
+    id: 'jsonl', icon: 'JL', category: 'data',
+    keywords: 'jsonl ndjson newline delimited array logs records convert',
+    name: { en: 'JSON Lines', uz: 'JSON satrlari', ru: 'JSON по строкам' },
+    desc: {
+      en: 'Convert JSON arrays to JSON Lines and back, preserving large numeric IDs.',
+      uz: 'JSON massivlari va JSON Lines oʻrtasida katta sonlarni saqlagan holda oʻgiring.',
+      ru: 'Преобразуйте массивы JSON в JSON Lines и обратно без потери точности больших чисел.'
+    },
+
+    mount: function (root, ctx) {
+      var dir = ui.select({ options: [['lines', 'JSON array → JSON Lines'], ['array', 'JSON Lines → JSON array']],
+        value: ctx.store.get('dir', 'lines'), onchange: run });
+      var data = ui.textarea({ value: ctx.store.get('data', '[\n  {"id": 1, "city": "Tashkent"},\n  {"id": 2, "city": "Lisbon"}\n]'), oninput: ui.debounce(run, 200) });
+      var status = h('div.note.mt8', { role: 'status' });
+      var out = ui.output({ title: 'Result', download: function () { return dir.value === 'lines' ? 'records.jsonl' : 'records.json'; } });
+      var swap = ui.btn('Reverse', function () {
+        if (!run()) return;
+        data.value = out.pre.__raw;
+        dir.value = dir.value === 'lines' ? 'array' : 'lines';
+        run();
+      });
+      function run() {
+        ctx.store.set('dir', dir.value);
+        if (data.value.length <= 100000) ctx.store.set('data', data.value);
+        else ctx.store.del('data');
+        try {
+          var result = convert.jsonLines(data.value, dir.value === 'lines');
+          out.set(result.text);
+          status.className = 'note mt8';
+          status.textContent = ui.num(result.count) + ' records · ' + ui.bytes(ui.utf8Bytes(result.text).length);
+          swap.disabled = false;
+          return true;
+        } catch (err) {
+          swap.disabled = true;
+          out.set('');
+          status.className = 'note err mt8';
+          status.textContent = err.message;
+        }
+      }
+      out.actions.prepend(swap);
+      root.append(ui.card('Conversion', dir, h('div.mt12', data), status), out,
+        h('div.note', 'Blank lines are skipped. Each other line must contain one complete JSON value.'));
+      run();
+    }
+  });
+})();
+
 /* ===== src/tools/jsonconvert.js ===== */
 /* JSON → TypeScript / Go / Python / JSON Schema type generation. */
 (function () {
@@ -2844,8 +3089,8 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
       }
 
       function csvToJson(text) {
-        var delim = delimiter.value === 'auto' ? detectDelimiter(text) : delimiter.value;
-        var rows = parseCsv(text, delim);
+        var delim = delimiter.value === 'auto' ? DevBox.convert.detectDelimiter(text) : delimiter.value;
+        var rows = DevBox.convert.parseCsv(text, delim);
         if (!rows.length) { out.set('[]'); ui.clear(preview); return; }
 
         var header, records;
@@ -2937,47 +3182,6 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
   });
 
   /* ---------------------------------------------------------- parsing */
-
-  /** RFC 4180 parser: honours quoted fields, doubled quotes and embedded newlines. */
-  function parseCsv(text, delim) {
-    var rows = [], row = [], field = '', quoted = false, started = false, i = 0;
-
-    while (i < text.length) {
-      var c = text[i];
-
-      if (quoted) {
-        if (c === '"') {
-          if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
-          quoted = false; i++; continue;
-        }
-        field += c; i++;
-        continue;
-      }
-
-      if (c === '"' && !started) { quoted = true; started = true; i++; continue; }
-      if (c === delim) { row.push(field); field = ''; started = false; i++; continue; }
-      if (c === '\r') { i++; continue; }
-      if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; started = false; i++; continue; }
-      field += c; started = true; i++;
-    }
-
-    if (field !== '' || row.length || started) { row.push(field); rows.push(row); }
-    return rows.filter(function (r) { return r.length > 1 || (r[0] || '').trim() !== ''; });
-  }
-
-  function detectDelimiter(text) {
-    var firstLine = text.split(/\r?\n/)[0] || '';
-    var best = ',', bestCount = 0;
-    [',', ';', '\t', '|'].forEach(function (d) {
-      var count = 0, quoted = false;
-      for (var i = 0; i < firstLine.length; i++) {
-        if (firstLine[i] === '"') quoted = !quoted;
-        else if (firstLine[i] === d && !quoted) count++;
-      }
-      if (count > bestCount) { bestCount = count; best = d; }
-    });
-    return best;
-  }
 
   /** Numbers and booleans become real JSON values; everything else stays a string. */
   function coerce(value) {
@@ -5430,6 +5634,54 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
   function cap(word) { return word.charAt(0).toUpperCase() + word.slice(1); }
 })();
 
+/* ===== src/tools/unicode.js ===== */
+/* Inspect code points, invisible characters and UTF-8 bytes. Normalize text in four forms. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h;
+
+  DevBox.register({
+    id: 'unicode', icon: 'U+', category: 'text',
+    keywords: 'unicode emoji normalize utf8 utf16 bytes codepoint NFC NFD invisible whitespace',
+    name: { en: 'Unicode Inspector', uz: 'Unicode tahlili', ru: 'Инспектор Unicode' },
+    desc: {
+      en: 'Inspect code points, invisible characters and UTF-8 bytes. Normalize text in four forms.',
+      uz: 'Unicode kodlari, koʻrinmas belgilar va UTF-8 baytlarini tekshiring.',
+      ru: 'Изучайте кодовые точки, невидимые символы, байты UTF-8 и формы нормализации.'
+    },
+
+    mount: function (root, ctx) {
+      var input = ui.textarea({ short: true, value: ctx.store.get('text', 'Cafe\u0301 🌷\u200B'), oninput: ui.debounce(run, 180) });
+      var form = ui.select({ options: ['Original', 'NFC', 'NFD', 'NFKC', 'NFKD'], value: ctx.store.get('form', 'Original'), onchange: run });
+      var stats = h('div.stat-row'), box = h('div.tbl-scroll');
+      var out = ui.output({ title: 'Text', download: 'unicode.txt' });
+      function run() {
+        var text = form.value === 'Original' ? input.value : input.value.normalize(form.value);
+        ctx.store.set('form', form.value);
+        if (input.value.length <= 20000) ctx.store.set('text', input.value);
+        else ctx.store.del('text');
+        var count = 0;
+        var table = h('table.tbl', h('tr', ['Character', 'Code point', 'UTF-8 (hex)', 'JS escape'].map(function (s) { return h('th', s); })));
+        for (var ch of text) {
+          if (++count > 300) continue;
+          var hex = ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+          var label = { ' ': 'SPACE', '\t': 'TAB', '\n': 'LF', '\u00a0': 'NBSP', '\u200b': 'ZWSP', '\u200d': 'ZWJ', '\ufeff': 'BOM' }[ch];
+          var bytes = ui.toHex(ui.utf8Bytes(ch)).match(/../g).join(' ').toUpperCase();
+          var escape = hex.length > 4 ? '\\u{' + hex + '}' : '\\u' + hex;
+          var visible = label || (/[\p{C}\p{Z}]/u.test(ch) ? 'Invisible' : /\p{M}/u.test(ch) ? '◌' + ch : ch);
+          table.appendChild(h('tr', [visible, 'U+' + hex, bytes, escape].map(function (value) { return h('td.mono', { text: value }); })));
+        }
+        ui.clear(stats).append(ui.stat(count, 'Code points'), ui.stat(text.length, 'UTF-16 units'), ui.stat(ui.utf8Bytes(text).length, 'UTF-8 bytes'));
+        ui.clear(box).appendChild(table);
+        if (count > 300) box.prepend(h('div.note', 'Showing the first 300 code points.'));
+        out.set(text);
+      }
+      root.append(ui.card('Input', input, h('div.mt12', form)), stats, ui.card('Character details', box), out);
+      run();
+    }
+  });
+})();
+
 /* ===== src/tools/textkit.js ===== */
 /* Line-oriented text surgery plus document statistics. */
 (function () {
@@ -6009,6 +6261,60 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
   });
 })();
 
+/* ===== src/tools/mdtable.js ===== */
+/* Turn spreadsheet cells or CSV rows into a Markdown table with column alignment. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h, convert = DevBox.convert;
+
+  DevBox.register({
+    id: 'mdtable', icon: '▦', category: 'text',
+    keywords: 'markdown table github csv tsv excel spreadsheet alignment gfm',
+    name: { en: 'Markdown Table', uz: 'Markdown jadvali', ru: 'Таблица Markdown' },
+    desc: {
+      en: 'Turn spreadsheet cells or CSV rows into a Markdown table with column alignment.',
+      uz: 'CSV yoki elektron jadvaldan ustunlari tekislangan Markdown jadvali yarating.',
+      ru: 'Создайте таблицу Markdown с выравниванием из CSV или данных электронной таблицы.'
+    },
+
+    mount: function (root, ctx) {
+      var data = ui.textarea({ value: ctx.store.get('data', 'Project\tLanguage\tStars\nShashka\tJavaScript\t42\nExample\tPython\t17'), oninput: ui.debounce(run, 180) });
+      var separator = ui.select({ label: 'Separator', value: ctx.store.get('sep', 'auto'), options: [['auto','Auto'], ['\t','Tab'], [',','Comma'], [';','Semicolon'], ['|','Pipe']], onchange: run });
+      var align = ui.select({ label: 'Alignment', value: ctx.store.get('align', 'left'), options: ['left','center','right'], onchange: run });
+      var header = ui.checkbox('First row is a header', ctx.store.get('header', true), run);
+      var out = ui.output({ title: 'Markdown', download: 'table.md' });
+      var preview = h('div.tbl-scroll');
+      function run() {
+        ctx.store.set('sep', separator.value);
+        ctx.store.set('align', align.value);
+        ctx.store.set('header', header.checked);
+        if (data.value.length <= 100000) ctx.store.set('data', data.value);
+        else ctx.store.del('data');
+        ui.clear(preview);
+        var rows = convert.parseCsv(data.value, separator.value === 'auto' ? convert.detectDelimiter(data.value) : separator.value);
+        try { out.set(convert.markdownTable(rows, align.value, header.checked)); }
+        catch (err) { out.set(''); preview.appendChild(ui.banner('err', err.message)); return; }
+        if (!rows.length) return;
+        var width = rows.reduce(function (n, row) { return Math.max(row.length, n); }, 0);
+        if (!header.checked) rows.unshift(Array.from({ length: width }, function (_, i) { return 'Column ' + (i + 1); }));
+        var table = h('table.tbl');
+        rows.slice(0, 51).forEach(function (row, i) {
+          var tr = h('tr');
+          for (var col = 0; col < Math.min(width, 40); col++) {
+            tr.appendChild(h(i ? 'td' : 'th', { text: row[col] || '', style: { textAlign: align.value, whiteSpace: 'pre-line' } }));
+          }
+          table.appendChild(tr);
+        });
+        preview.appendChild(table);
+        if (width > 40 || rows.length > 51) preview.appendChild(h('div.note','Preview limited to 50 rows and 40 columns.'));
+      }
+      root.append(ui.card('Paste spreadsheet cells or CSV', data, h('div.grid3.mt12', separator, align, header)),
+        ui.card('Table preview', preview), out);
+      run();
+    }
+  });
+})();
+
 /* ===== src/tools/lorem.js ===== */
 /* Placeholder prose and realistic-looking fake records for seeding and mockups. */
 (function () {
@@ -6534,6 +6840,120 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
   }
 })();
 
+/* ===== src/tools/gradient.js ===== */
+/* Design linear, radial and conic gradients with three color stops and a live preview. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h;
+
+  DevBox.register({
+    id: 'gradient', icon: '◒', category: 'visual',
+    keywords: 'css gradient background linear radial conic color stops',
+    name: { en: 'CSS Gradient', uz: 'CSS gradiyenti', ru: 'Градиент CSS' },
+    desc: {
+      en: 'Design linear, radial and conic gradients with three color stops and a live preview.',
+      uz: 'Uch rangli chiziqli, radial va konusli gradiyentlar yarating.',
+      ru: 'Настройте три цвета линейного, радиального или конического градиента.'
+    },
+
+    mount: function (root, ctx) {
+      var type = ui.select({ label: 'Shape', options: ['linear', 'radial', 'conic'], value: ctx.store.get('type', 'linear'), onchange: run });
+      var angle = ui.input({ label: 'Angle', type: 'range', min: 0, max: 360, value: ctx.store.get('angle', 125), oninput: run });
+      var stop = ui.input({ label: 'Middle stop', type: 'range', min: 0, max: 100, value: ctx.store.get('stop', 48), oninput: run });
+      var colors = ctx.store.get('colors', ['#082956', '#5062f2', '#62f7cd']).map(function (value, i) {
+        return ui.input({ type: 'color', label: ['Start', 'Middle', 'End'][i], value: value, oninput: run });
+      });
+      var preview = h('div', { style: { height: '220px', borderRadius: '12px' } });
+      var out = ui.output({ title: 'CSS' });
+      function run() {
+        var hex = colors.map(function (c) { return c.value; });
+        var start = type.value === 'radial' ? 'circle' : (type.value === 'conic' ? 'from ' : '') + angle.value + 'deg';
+        var gradient = type.value + '-gradient(' + start + ', ' + hex[0] + ' 0%, ' + hex[1] + ' ' + stop.value + '%, ' + hex[2] + ' 100%)';
+        preview.style.background = gradient;
+        angle.control.disabled = type.value === 'radial';
+        out.set('background: ' + gradient + ';');
+        ctx.store.set('type', type.value);
+        ctx.store.set('angle', angle.value);
+        ctx.store.set('stop', stop.value);
+        ctx.store.set('colors', hex);
+      }
+      function palette(name, values) {
+        return ui.chip(name, function () {
+          colors.forEach(function (c, i) { c.value = values[i]; });
+          run();
+        });
+      }
+      root.append(ui.card('Preview', preview, h('div.row.mt12',
+        palette('Lagoon', ['#082956', '#5062f2', '#62f7cd']),
+        palette('Dusk', ['#39146b', '#ec5189', '#ffcc83']),
+        palette('Forest', ['#082c37', '#1e8a70', '#ceef88']),
+        ui.btn('Reverse', function () {
+          var first = colors[0].value;
+          colors[0].value = colors[2].value;
+          colors[2].value = first;
+          stop.value = 100 - stop.value;
+          run();
+        }, 'sm'))),
+        ui.card('Gradient', h('div.grid3', type, angle, stop), h('div.grid3.mt12', colors)), out);
+      run();
+    }
+  });
+})();
+
+/* ===== src/tools/shadow.js ===== */
+/* Adjust offsets, blur, spread and opacity, then copy the box-shadow declaration. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h;
+
+  DevBox.register({
+    id: 'shadow', icon: '◩', category: 'visual',
+    keywords: 'css box shadow generator inset spread blur opacity',
+    name: { en: 'CSS Box Shadow', uz: 'CSS soya generatori', ru: 'Тень CSS' },
+    desc: {
+      en: 'Adjust offsets, blur, spread and opacity, then copy the box-shadow declaration.',
+      uz: 'Soyaning siljishi, yoyilishi va shaffofligini sozlab, CSS kodini oling.',
+      ru: 'Настройте смещение, размытие, размер и прозрачность тени и скопируйте CSS.'
+    },
+
+    mount: function (root, ctx) {
+      var tile = h('div', { style: { background: '#fff', width: '42%', height: '104px', borderRadius: '18px' } });
+      var preview = h('div', { style: { background: '#e8edf6', display: 'grid', placeItems: 'center', height: '238px', overflow: 'hidden', borderRadius: '12px' } }, tile);
+      var color = ui.input({ type: 'color', label: 'Shadow color', value: ctx.store.get('color', '#18254c'), oninput: run });
+      var inset = ui.checkbox('Inset', ctx.store.get('inset', false), run);
+      var out = ui.output({ title: 'CSS' });
+      var settings = [['Horizontal', -60, 60, 0], ['Vertical', -60, 60, 16], ['Blur', 0, 100, 36], ['Spread', -40, 40, -8], ['Opacity', 0, 100, 32]];
+      var sliders = settings.map(function (s) {
+        return ui.input({ label: s[0], type: 'range', min: s[1], max: s[2], value: ctx.store.get(s[0], s[3]), oninput: run });
+      });
+      function run() {
+        var values = sliders.map(function (slider, i) {
+          var label = settings[i][0];
+          var value = slider.value + (i === 4 ? '%' : 'px');
+          slider.querySelector('label').textContent = label + ' · ' + value;
+          ctx.store.set(label, slider.value);
+          return value;
+        });
+        var rgb = color.value.slice(1).match(/../g).map(function (pair) { return parseInt(pair, 16); });
+        var css = (inset.checked ? 'inset ' : '') + values.slice(0, 4).join(' ') + ' rgba(' + rgb.join(', ') + ', ' + sliders[4].value / 100 + ')';
+        tile.style.boxShadow = css;
+        out.set('box-shadow: ' + css + ';');
+        ctx.store.set('color', color.value);
+        ctx.store.set('inset', inset.checked);
+      }
+      var reset = ui.btn('Reset', function () {
+        sliders.forEach(function (s, i) { s.value = settings[i][3]; });
+        inset.checked = false;
+        color.value = '#18254c';
+        run();
+      }, 'sm');
+      root.append(ui.card('Preview', preview),
+        ui.card('Shadow', h('div.grid3', sliders, color), h('div.row.mt12', inset, reset)), out);
+      run();
+    }
+  });
+})();
+
 /* ===== src/tools/qr.js ===== */
 /* QR code generation, rendered entirely in-page. */
 (function () {
@@ -6882,6 +7302,64 @@ table.tbl td.mono { font-family: var(--mono); font-size: 12px; }
       root.appendChild(stats);
       root.appendChild(outputCard);
       root.appendChild(h('div.note', { text: 'Quality applies to JPEG and WebP; PNG is always lossless. WebP usually lands 25–35% smaller than JPEG at the same visual quality.' }));
+    }
+  });
+})();
+
+/* ===== src/tools/aspect.js ===== */
+/* Reduce dimensions to a ratio and calculate a matching width or height in pixels. */
+(function () {
+  'use strict';
+  var ui = DevBox.ui, h = ui.h, convert = DevBox.convert;
+
+  DevBox.register({
+    id: 'aspect', icon: '▭', category: 'visual',
+    keywords: 'aspect ratio resize dimensions width height pixels resolution screen',
+    name: { en: 'Aspect Ratio', uz: 'Tomonlar nisbati', ru: 'Соотношение сторон' },
+    desc: {
+      en: 'Reduce dimensions to a ratio and calculate a matching width or height in pixels.',
+      uz: 'Tomonlar nisbatini saqlab yangi kenglik yoki balandlikni hisoblang.',
+      ru: 'Вычислите пропорции и новую ширину или высоту в пикселях.'
+    },
+
+    mount: function (root, ctx) {
+      function number(label, value) {
+        return ui.input({ label: label, type: 'number', min: 1, max: 1000000, step: 1,
+          value: ctx.store.get(label, value), oninput: ui.debounce(run, 120) });
+      }
+      var w = number('Source width', 1920), ht = number('Source height', 1080), size = number('Target pixels', 1280);
+      var side = ui.select({ label: 'Set by', options: ['Width','Height'], value: ctx.store.get('side', 'Width'), onchange: run });
+      var stats = h('div.stat-row'), out = ui.output({ title: 'CSS' });
+      var shape = h('div', { style: { background: 'var(--accent)', borderRadius: '5px', minWidth: '1px', minHeight: '1px' } });
+      function run() {
+        ui.clear(stats);
+        try {
+          var d = convert.dimensions(+w.value, +ht.value, +size.value, side.value === 'Height');
+          ctx.store.set('Source width', w.value);
+          ctx.store.set('Source height', ht.value);
+          ctx.store.set('Target pixels', size.value);
+          ctx.store.set('side', side.value);
+          stats.append(ui.stat(d.x + ':' + d.y, 'Ratio'), ui.stat(d.width, 'Width (px)'), ui.stat(d.height, 'Height (px)'));
+          shape.hidden = false;
+          shape.style.width = Math.min(144, 144 * d.x / d.y) + 'px';
+          shape.style.height = Math.min(144, 144 * d.y / d.x) + 'px';
+          out.set('aspect-ratio: ' + d.x + ' / ' + d.y + ';');
+        } catch (err) {
+          shape.hidden = true;
+          out.set('');
+          stats.appendChild(ui.banner('err', err.message));
+        }
+      }
+      function preset(x, y) {
+        return ui.chip(x + ':' + y, function () { w.value = x; ht.value = y; run(); });
+      }
+      root.append(ui.card('Source dimensions', h('div.grid2', w, ht),
+        h('div.row.mt12', preset(16,9), preset(9,16), preset(4,3), preset(1,1), preset(3,2),
+          ui.btn('Swap', function () { var old = w.value; w.value = ht.value; ht.value = old; run(); }, 'sm'))),
+        ui.card('Resize', h('div.grid2', side, size), h('div.mt12', stats),
+          h('div.mt12', { style: { display: 'grid', placeItems: 'center' } }, shape)),
+        out, h('div.note', 'The calculated dimension is rounded to the nearest whole pixel, with a minimum of one pixel.'));
+      run();
     }
   });
 })();

@@ -1,7 +1,7 @@
 {
   "name": "Shashka — Offline Developer Toolbox",
   "short_name": "Shashka",
-  "description": "23 developer tools in a single page. Works offline, no install, no tracking, nothing leaves your browser.",
+  "description": "30 developer tools in a single page. Works offline, no install, no tracking, nothing leaves your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

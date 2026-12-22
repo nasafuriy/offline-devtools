@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="Shashka: 23 developer tools in a single HTML file">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="Shashka: 30 developer tools in a single HTML file">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%"   stop-color="#111a2e"/>
@@ -36,7 +36,7 @@
 
   <!-- headline -->
   <text x="96" y="286" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
-        font-size="82" font-weight="800" fill="#ffffff" letter-spacing="-2.4">23 developer tools.</text>
+        font-size="82" font-weight="800" fill="#ffffff" letter-spacing="-2.4">30 developer tools.</text>
   <text x="96" y="374" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
         font-size="82" font-weight="800" fill="#7fb2ff" letter-spacing="-2.4">One HTML file.</text>
 

@@ -42,7 +42,7 @@ const sandbox = { window: {}, console, TextEncoder, TextDecoder };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-for (const file of ['lib/md5.js', 'lib/qrcode.js', 'lib/diff.js', 'lib/markdown.js']) {
+for (const file of ['lib/converters.js', 'lib/md5.js', 'lib/qrcode.js', 'lib/diff.js', 'lib/markdown.js']) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8');
   vm.runInContext(src, sandbox, { filename: file });
 }
@@ -512,6 +512,60 @@ test('paragraphs separate on blank lines', () => {
 test('empty input is safe', () => {
   eq(md(''), '');
   eq(md(null), '');
+});
+
+section('Data converters');
+const convert = DevBox.convert;
+
+function rejects(fn, pattern) {
+  try { fn(); } catch (err) { if (pattern.test(err.message)) return; throw err; }
+  throw new Error('Expected an error matching ' + pattern);
+}
+
+test('JSON Lines keeps nested arrays, escapes and exact numbers', () => {
+  const rows = ['{"a":[1,2],"text":"a, \\" b"}', '[true,null]', '9007199254740993', '1e400'];
+  eq(convert.jsonLines('[\n' + rows.join(',\n') + ']', true), { count: 4, text: rows.join('\n') });
+  eq(convert.jsonLines(rows.join('\r\n\n'), false).text, '[\n  ' + rows.join(',\n  ') + '\n]');
+});
+test('JSON Lines handles empty arrays and empty files', () => {
+  eq(convert.jsonLines(' [ ] ', true), { count: 0, text: '' });
+  eq(convert.jsonLines('\n', false).text, '[]');
+});
+test('JSON Lines reports physical line numbers and rejects other roots', () => {
+  rejects(() => convert.jsonLines('true\n\nbad', false), /^Line 3/);
+  rejects(() => convert.jsonLines('{}', true), /array/);
+});
+test('JSON Pointer resolves RFC 6901 examples', () => {
+  const obj = { foo: ['bar', 'baz'], '': 0, 'a/b': 1, 'm~n': 8, '~1': 9 };
+  eq(convert.pointer(obj, ''), obj);
+  eq(convert.pointer(obj, '/foo/0'), 'bar');
+  eq(convert.pointer(obj, '/'), 0);
+  eq(convert.pointer(obj, '/a~1b'), 1);
+  eq(convert.pointer(obj, '/m~0n'), 8);
+  eq(convert.pointer(obj, '/~01'), 9);
+  eq(convert.childPath('/foo', 'a~/b'), '/foo/a~0~1b');
+});
+test('JSON Pointer rejects inherited properties and malformed paths', () => {
+  rejects(() => convert.pointer({}, '/toString'), /No entry/);
+  rejects(() => convert.pointer({}, '/~2'), /tilde/);
+  rejects(() => convert.pointer([0], '/00'), /array index/);
+  rejects(() => convert.pointer(null, '/a'), /No entry/);
+});
+test('CSV and TSV retain quoted delimiters, double quotes and newlines', () => {
+  eq(convert.detectDelimiter('"1,2,3"\tName'), '\t');
+  eq(convert.parseCsv('A,B\r\n"1,2","a""b\nc"', ','), [['A','B'], ['1,2','a"b\nc']]);
+});
+test('Markdown table pads rows and escapes delimiters', () => {
+  eq(convert.markdownTable([['A','B'],['x|y\nz']], 'center', true),
+    '| A | B |\n| :---: | :---: |\n| x\\|y<br>z |  |');
+  eq(convert.markdownTable([['<b>']], 'right', false), '| Column 1 |\n| ---: |\n| &lt;b> |');
+});
+test('Aspect ratios reduce and resize on either axis', () => {
+  eq(convert.dimensions(1920, 1080, 1280, false), { x: 16, y: 9, width: 1280, height: 720 });
+  eq(convert.dimensions(1080, 1920, 1000, true), { x: 9, y: 16, width: 563, height: 1000 });
+});
+test('Aspect ratios reject invalid pixel counts', () => {
+  for (const n of [0, NaN, 1.1, -1, Infinity]) rejects(() => convert.dimensions(n, 2, 3, false), /whole pixel/);
 });
 
 /* ---------------------------------------------------------- summary */

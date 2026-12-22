@@ -66,7 +66,7 @@ const version = JSON.parse(await read('package.json')).version;
 const banner = [
   '<!--',
   '  Shashka — offline developer toolbox',
-  `  version ${version} · built ${new Date().toISOString().slice(0, 10)}`,
+  `  version ${version}`,
   '',
   '  This file is entirely self-contained. It makes no network requests,',
   '  loads no fonts or scripts from anywhere, and stores nothing outside',

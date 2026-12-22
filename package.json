@@ -1,7 +1,7 @@
 {
   "name": "offline-devtools",
-  "version": "1.0.0",
-  "description": "23 developer tools in a single HTML file. Works offline, no install, no tracking, nothing leaves your browser.",
+  "version": "1.1.0",
+  "description": "30 developer tools in a single HTML file. Works offline, no install, no tracking, nothing leaves your browser.",
   "private": false,
   "license": "MIT",
   "homepage": "https://nasafuriy.github.io/offline-devtools/",

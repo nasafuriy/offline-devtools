@@ -2,13 +2,13 @@
 
 # Shashka
 
-**23 developer tools in a single HTML file.**
+**30 developer tools in a single HTML file.**
 No install, no build step, no accounts, no network. Ever.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](package.json)
 [![Works offline](https://img.shields.io/badge/works-offline-success.svg)](#why-this-exists)
-[![Single file](https://img.shields.io/badge/single%20file-~290%20KB-informational.svg)](dist/shashka.html)
+[![Single file](https://img.shields.io/badge/single%20file-~313%20KB-informational.svg)](dist/shashka.html)
 
 ### [▶ Try it live](https://nasafuriy.github.io/offline-devtools/) &nbsp;·&nbsp; [⬇ Download the single file](https://nasafuriy.github.io/offline-devtools/shashka.html)
 
@@ -43,8 +43,8 @@ air-gapped laptop in ten years.
 ## Get it
 
 **Use it right now** — [nasafuriy.github.io/offline-devtools](https://nasafuriy.github.io/offline-devtools/).
-The hosted copy is the same file and behaves identically: once the page has loaded, it
-never talks to the network again.
+The hosted app caches its own files for offline use and checks for updates.
+Your inputs stay in the browser. The standalone download makes no network requests.
 
 **Install it as an app** — open the hosted page and use your browser's install
 button (Chrome and Edge show one in the address bar; on iOS use Share → Add to Home
@@ -71,6 +71,8 @@ open index.html          # or: npm run dev  →  http://localhost:5599
 |---|---|
 | **JSON Formatter** | Pretty-print, minify, validate and sort keys, with the exact line and column of any syntax error, plus a collapsible tree view. |
 | **JSON to Types** | Turn a sample payload into TypeScript interfaces, Go structs, Python dataclasses or a JSON Schema. |
+| [**JSON Pointer**](https://nasafuriy.github.io/offline-devtools/#/pointer) | Click through nested keys or enter a path like `/users/0/name` to extract a value. |
+| [**JSON Lines**](https://nasafuriy.github.io/offline-devtools/#/jsonl) | Convert arrays to NDJSON and back without rounding large IDs. Find malformed records by line number. |
 | **CSV ↔ JSON** | RFC 4180 parsing — quoted fields, embedded newlines, delimiter auto-detection, live table preview. |
 | **Base64** | UTF-8 text, URL-safe alphabet, files to data URIs, and data URIs back to files. |
 | **URL Tools** | Percent-encode and decode, split a URL into its parts, convert query strings to JSON. |
@@ -99,11 +101,16 @@ open index.html          # or: npm run dev  →  http://localhost:5599
 | **Text Toolkit** | Sort, deduplicate, shuffle, trim, number, wrap and slugify lines; find-and-replace; live statistics. |
 | **Text Diff** | Myers diff with inline, side-by-side and unified-patch views. |
 | **Markdown Preview** | Live rendering with an editor toolbar, exportable as standalone HTML. |
+| [**Markdown Table**](https://nasafuriy.github.io/offline-devtools/#/mdtable) | Paste spreadsheet cells or CSV, choose an alignment and download a Markdown table. |
+| [**Unicode Inspector**](https://nasafuriy.github.io/offline-devtools/#/unicode) | Find invisible characters, inspect UTF-8 bytes and compare NFC, NFD, NFKC and NFKD normalization. |
 | **Fake Data** | Lorem ipsum plus believable fake records as JSON, CSV, SQL `INSERT`s or plain lines. |
 
 ### Visual
 | Tool | What it does |
 |---|---|
+| [**CSS Gradient**](https://nasafuriy.github.io/offline-devtools/#/gradient) | Preview linear, radial and conic gradients, adjust color stops and copy the CSS. |
+| [**CSS Box Shadow**](https://nasafuriy.github.io/offline-devtools/#/shadow) | Tune offsets, blur, spread, color and opacity with a live inset or outer shadow preview. |
+| [**Aspect Ratio**](https://nasafuriy.github.io/offline-devtools/#/aspect) | Set a target width or height to get proportional dimensions and the CSS aspect ratio. |
 | **Colour Tools** | HEX, RGB, HSL, HSV, CMYK, WCAG contrast checking, and generated tints, shades and harmonies. |
 | **QR Generator** | A complete ISO/IEC 18004 encoder — versions 1–40, all masks — with Wi-Fi, vCard and geo presets. Exports SVG and PNG. |
 | **Image Converter** | Resize, compress and convert between PNG, JPEG and WebP entirely on the canvas. |
@@ -165,7 +172,7 @@ test/smoke.mjs      mounts every tool in real Chromium
 ## Development
 
 ```bash
-npm test            # 44 unit tests: MD5 vectors, QR round-trip, diff, Markdown
+npm test            # library tests for encoding, conversions, diff and Markdown
 npm run build       # produce dist/shashka.html
 npm run dev         # static server on :5599
 
@@ -204,7 +211,7 @@ no dependencies, no network, works from `file://`, and ships all three translati
 <details>
 <summary><b>Oʻzbekcha</b></summary>
 
-**Shashka** — bitta HTML faylga jamlangan 23 ta dasturchi vositasi. Oʻrnatish shart emas,
+**Shashka** — bitta HTML faylga jamlangan 30 ta dasturchi vositasi. Oʻrnatish shart emas,
 internet kerak emas, hech qanday maʼlumot brauzeringizdan chiqmaydi.
 
 JSON formatlash, JWT ochish, xesh hisoblash, QR kod yasash, regex sinash, cron ifodasini
@@ -220,7 +227,7 @@ Interfeys oʻzbek, ingliz va rus tillarida.
 <details>
 <summary><b>По-русски</b></summary>
 
-**Shashka** — 23 инструмента разработчика в одном HTML-файле. Без установки, без интернета,
+**Shashka** — 30 инструментов разработчика в одном HTML-файле. Без установки, без интернета,
 без отправки данных куда-либо.
 
 Форматирование JSON, разбор JWT, хеши, QR-коды, тестирование регулярок, объяснение
